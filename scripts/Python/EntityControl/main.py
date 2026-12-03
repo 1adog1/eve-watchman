@@ -1,12 +1,13 @@
-import ESI
 import json
 import time
 from datetime import datetime, timezone
 
+import ESI
+
 def getEntityTimeMark():
 
-        currentTime = datetime.now(timezone.utc)
-        return currentTime.strftime("%d %B, %Y - %H:%M:%S EVE")
+    currentTime = datetime.now(timezone.utc)
+    return currentTime.strftime("%d %B, %Y - %H:%M:%S EVE")
 
 class Corporation:
 
@@ -301,7 +302,7 @@ class Character:
 
     def getCharacterNotifications(self):
 
-        notificationsCall = self.ESIHandler.call("/characters/{character_id}/notifications/", character_id=self.id, retries=1)
+        notificationsCall = self.ESIHandler.call(method="GET", endpoint="/characters/{character_id}/notifications", character_id=self.id, retries=1)
 
         if notificationsCall["Success"]:
 
@@ -323,7 +324,7 @@ class Character:
 
 
         #Get all the current data from ESI
-        affiliationCall = self.ESIHandler.call("/characters/affiliation/", characters=[self.id], retries=1)
+        affiliationCall = self.ESIHandler.call(method="POST", endpoint="/characters/affiliation", body=[self.id], retries=1)
 
         if affiliationCall["Success"]:
 
@@ -341,7 +342,7 @@ class Character:
                 self.new_alliance_id = int(affiliationData["alliance_id"])
                 namesToCheck.append(int(affiliationData["alliance_id"]))
 
-            namesCall = self.ESIHandler.call("/universe/names/", ids=namesToCheck, retries=1)
+            namesCall = self.ESIHandler.call(method="POST", endpoint="/universe/names", body=namesToCheck, retries=1)
 
             if namesCall["Success"]:
 
@@ -435,7 +436,7 @@ class Character:
 
             return
 
-        rolesCall = self.ESIHandler.call("/characters/{character_id}/roles/", character_id=self.id, retries=1)
+        rolesCall = self.ESIHandler.call(method="GET", endpoint="/characters/{character_id}/roles", character_id=self.id, retries=1)
 
         if rolesCall["Success"]:
 

@@ -128,7 +128,7 @@
         
         private function confirmCharacterID($characterID, $characterName) {
             
-            $namesCall = $this->esiHandler->call(endpoint: "/universe/names/", ids: [$characterID], retries: 1);
+            $namesCall = $this->esiHandler->call(method: "POST", endpoint: "/universe/names", body: [$characterID], retries: 1);
             
             if ($namesCall["Success"]) {
                 
@@ -447,7 +447,7 @@
             
             $authedEsiHandler = new \Ridley\Objects\ESI\Handler($this->authorizationConnection, $this->authorizationVersionVariables, $accessToken);
             
-            $affiliationsCall = $authedEsiHandler->call(endpoint: "/characters/affiliation/", characters: [$characterID], retries: 1);
+            $affiliationsCall = $authedEsiHandler->call(method: "POST", endpoint: "/characters/affiliation", body: [$characterID], retries: 1);
             
             if ($affiliationsCall["Success"]) {
                 
@@ -475,7 +475,7 @@
                 
             }
             
-            $namesCall = $authedEsiHandler->call(endpoint: "/universe/names/", ids: $namesToGet, retries: 1);
+            $namesCall = $authedEsiHandler->call(method: "POST", endpoint: "/universe/names", body: $namesToGet, retries: 1);
             
             if ($namesCall["Success"]) {
                 
@@ -506,7 +506,7 @@
                 
             }
             
-            $rolesCall = $authedEsiHandler->call(endpoint: "/characters/{character_id}/roles/", character_id: $characterData["ID"], retries: 1);
+            $rolesCall = $authedEsiHandler->call(method: "GET", endpoint: "/characters/{character_id}/roles", character_id: $characterData["ID"], retries: 1);
             
             if ($rolesCall["Success"]) {
                 

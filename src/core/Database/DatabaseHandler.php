@@ -72,6 +72,16 @@
                     ["Name" => "response", "Type" => "LONGTEXT"]
                 ]
             ],
+            [
+                "Name" => "sdecache",
+                "Columns" => [
+                    ["Name" => "path", "Type" => "VARCHAR(128)"], 
+                    ["Name" => "sde_release", "Type" => "VARCHAR(16)"], 
+                    ["Name" => "expiration", "Type" => "BIGINT"], 
+                    ["Name" => "response", "Type" => "LONGTEXT"],
+                    ["Name" => "", "Type" => "", "Special" => "CONSTRAINT sde_cache_pk PRIMARY KEY (sde_release, path)"]
+                ]
+            ],
         ];
         
         function __construct($databaseServer, $databaseUsername, $databasePassword, $databaseName) {

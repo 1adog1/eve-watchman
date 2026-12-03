@@ -72,7 +72,7 @@
             }
             elseif (in_array("Configure Corporation", $this->accessRoles)) {
 
-                $corporationCall = $this->esiHandler->call(endpoint: "/corporations/{corporation_id}/", corporation_id: (int)$this->characterStats["Corporation ID"], retries: 1);
+                $corporationCall = $this->esiHandler->call(method: "GET", endpoint: "/corporations/{corporation_id}", corporation_id: (int)$this->characterStats["Corporation ID"], retries: 1);
 
                 if ($corporationCall["Success"]) {
 
@@ -112,11 +112,11 @@
                 "Corporations" => []
             ];
 
-            $corporationsCall = $this->esiHandler->call(endpoint: "/alliances/{alliance_id}/corporations/", alliance_id: (int)$allianceID, retries: 1);
+            $corporationsCall = $this->esiHandler->call(method: "GET", endpoint: "/alliances/{alliance_id}/corporations", alliance_id: (int)$allianceID, retries: 1);
 
             if ($corporationsCall["Success"]) {
 
-                $namesCall = $this->esiHandler->call(endpoint: "/universe/names/", ids: array_merge($corporationsCall["Data"], [(int)$allianceID]), retries: 1);
+                $namesCall = $this->esiHandler->call(method: "POST", endpoint: "/universe/names", body: array_merge($corporationsCall["Data"], [(int)$allianceID]), retries: 1);
 
                 if ($namesCall["Success"]) {
 

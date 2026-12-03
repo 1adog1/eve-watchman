@@ -1,11 +1,29 @@
-import ESI
 from datetime import datetime, UTC
 
+import ESI
+import SDE
+
 class TimerUtilities(object):
+
+    # No I am not going to add a Pip dependency or dedicated algorithm just to generate planet numbers in FC's preferred format
+    romanNumerals = [
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", 
+        "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", 
+        "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", 
+        "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV", "XXXVI", "XXXVII", "XXXVIII", "XXXIX", "XL", 
+        "XLI", "XLII", "XLIII", "XLIV", "XLV", "XLVI", "XLVII", "XLVIII", "XLIX", "L", 
+        "LI", "LII", "LIII", "LIV", "LV", "LVI", "LVII", "LVIII", "LIX", "LX", 
+        "LXI", "LXII", "LXIII", "LXIV", "LXV", "LXVI", "LXVII", "LXVIII", "LXIX", "LXX", 
+        "LXXI", "LXXII", "LXXIII", "LXXIV", "LXXV", "LXXVI", "LXXVII", "LXXVIII", "LXXIX", "LXXX", 
+        "LXXXI", "LXXXII", "LXXXIII", "LXXXIV", "LXXXV", "LXXXVI", "LXXXVII", "LXXXVIII", "LXXXIX", "XC", 
+        "XCI", "XCII", "XCIII", "XCIV", "XCV", "XCVI", "XCVII", "XCVIII", "XCIX", "C"
+    ]
+    language = "en"
 
     def __init__(self, database_connection, version_variables, access_token):
 
         self.ESIHandler = ESI.Handler(database_connection, version_variables, access_token)
+        self.SDEHandler = SDE.Handler(database_connection, version_variables)
 
     def getCorporationAffiliation(self, corporationID):
 
@@ -18,7 +36,7 @@ class TimerUtilities(object):
             "Alliance Ticker": None
         }
 
-        corporationsCall = self.ESIHandler.call("/corporations/{corporation_id}/", corporation_id=corporationID, retries=1)
+        corporationsCall = self.ESIHandler.call(method="GET", endpoint="/corporations/{corporation_id}", corporation_id=corporationID, retries=1)
 
         if corporationsCall["Success"]:
 
@@ -29,7 +47,7 @@ class TimerUtilities(object):
 
                 corporationData["Alliance ID"] = int(corporationsCall["Data"]["alliance_id"])
 
-                alliancesCall = self.ESIHandler.call("/alliances/{alliance_id}/", alliance_id=int(corporationsCall["Data"]["alliance_id"]), retries=1)
+                alliancesCall = self.ESIHandler.call(method="GET", endpoint="/alliances/{alliance_id}", alliance_id=int(corporationsCall["Data"]["alliance_id"]), retries=1)
 
                 if alliancesCall["Success"]:
 
@@ -55,55 +73,47 @@ class TimerUtilities(object):
             "Planet": None,
         }
 
-        systemCall = self.ESIHandler.call("/universe/systems/{system_id}/", system_id=int(systemID), retries=1)
+        systemCall = self.SDEHandler.call(table="mapSolarSystems", record=int(systemID), retries=1)
 
         if systemCall["Success"]:
 
-            locationData["System"] = systemCall["Data"]["name"]
-
-            if "constellation_id" in systemCall["Data"]:
-
-                constellationCall = self.ESIHandler.call("/universe/constellations/{constellation_id}/", constellation_id=int(systemCall["Data"]["constellation_id"]), retries=1)
-
-                if constellationCall["Success"]:
-
-                    locationData["Constellation"] = constellationCall["Data"]["name"]
-
-                    if "region_id" in constellationCall["Data"]:
-
-                        regionCall = self.ESIHandler.call("/universe/regions/{region_id}/", region_id=int(constellationCall["Data"]["region_id"]), retries=1)
-
-                        if regionCall["Success"]:
-
-                            locationData["Region"] = regionCall["Data"]["name"]
-
-                        else:
-
-                            raise RuntimeError("Region Call Failed")
-
-                    else:
-
-                        raise RuntimeError("Region Not in Constellation")
-
-                else:
-
-                    raise RuntimeError("Constellation Call Failed")
-
-            else:
-
-                raise RuntimeError("Constellation Not in System")
+            locationData["System"] = systemCall["Data"]["name"][self.language]
 
         else:
 
             raise RuntimeError("System Call Failed")
 
+        constellationCall = self.SDEHandler.call(table="mapConstellations", record=int(systemCall["Data"]["constellationID"]), retries=1)
+
+        if constellationCall["Success"]:
+
+            locationData["Constellation"] = constellationCall["Data"]["name"][self.language]
+
+        else:
+
+            raise RuntimeError("Constellation Call Failed")
+
+        regionCall = self.SDEHandler.call(table="mapRegions", record=int(systemCall["Data"]["regionID"]), retries=1)
+
+        if regionCall["Success"]:
+
+            locationData["Region"] = regionCall["Data"]["name"][self.language]
+
+        else:
+
+            raise RuntimeError("Region Call Failed")
+
         if planetID is not None:
 
-            planetCall = self.ESIHandler.call("/universe/planets/{planet_id}/", planet_id=int(planetID), retries=1)
+            planetCall = self.SDEHandler.call(table="mapPlanets", record=int(planetID), retries=1)
 
             if planetCall["Success"]:
 
-                locationData["Planet"] = planetCall["Data"]["name"].replace(locationData["System"] + " ", "")
+                locationData["Planet"] = (
+                    planetCall["Data"]["uniqueName"][self.language] 
+                    if "uniqueName" in planetCall["Data"] 
+                    else locationData["System"] + " " + self.romanNumerals[int(planetCall["Data"]["celestialIndex"]) - 1]
+                )
 
             else:
 
@@ -118,15 +128,12 @@ class TimerUtilities(object):
 
             locationData = self.getLocation(systemID, planetID)
 
-            return "{system} {planet}".format(
-                system=locationData["System"],
-                planet=locationData["Planet"],
-            )
+            return locationData["Planet"]
 
         #Upwell Structures
         else:
 
-            structureCall = self.ESIHandler.call("/universe/structures/{structure_id}/", structure_id=int(structureID), retries=1)
+            structureCall = self.ESIHandler.call(method="GET", endpoint="/universe/structures/{structure_id}", structure_id=int(structureID), retries=1)
 
             if structureCall["Success"]:
 

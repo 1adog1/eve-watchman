@@ -122,7 +122,7 @@
 
         private function checkEntityExists($type, $id, $name) {
 
-            $namesCall = $this->esiHandler->call(endpoint: "/universe/names/", ids: [$id], retries: 1);
+            $namesCall = $this->esiHandler->call(method: "POST", endpoint: "/universe/names", body: [$id], retries: 1);
 
             if ($namesCall["Success"]) {
 
@@ -149,7 +149,7 @@
 
         private function getNamesFromIDs($ids, $type) {
 
-            $namesCall = $this->esiHandler->call(endpoint: "/universe/names/", ids: $ids, retries: 1);
+            $namesCall = $this->esiHandler->call(method: "POST", endpoint: "/universe/names", body: $ids, retries: 1);
 
             if ($namesCall["Success"]) {
 
@@ -183,7 +183,8 @@
                 if ($term !== "") {
 
                     $searchCall = $this->esiHandler->call(
-                        endpoint: "/characters/{character_id}/search/",
+                        method: "GET", 
+                        endpoint: "/characters/{character_id}/search",
                         character_id: $this->characterStats["Character ID"],
                         categories: [strtolower($type)],
                         search: $term,

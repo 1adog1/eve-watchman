@@ -2,6 +2,26 @@
 
 Changes for each version along with any requirements to update from the previous version will be listed below.
 
+## Minor Version Radar - 3 - 0 Update
+
+### Framework
+
+* Updated to Project Overhaul version Brick - 1 - 0
+
+### Relay Script
+
+* Renamed hard-coded `Infrastructure Hub` strings to `Sovereignty Hub`.
+* Changed various `/universe/*` calls to SDE queries.
+* We now use the new `/sovereignty/systems` endpoint for getting ADMs. 
+  * `SovCommandNodeEventStarted` notifications now show system ADM, now that the new endpoint always displays it.
+
+### UPDATE INSTRUCTIONS (From Version Radar – 0 – *)
+
+1. Pause operation of the Relay.
+2. Sync up files with the repository.
+3. Connect to the Webserver.
+4. Restart operation of the Relay.
+
 ## Minor Version Radar - 2 - 0 Update
 
 ### Framework

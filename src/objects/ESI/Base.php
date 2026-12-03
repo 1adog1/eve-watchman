@@ -6,8 +6,7 @@
 
     class Base {
 
-        private $defaultSuccessCodes = ["200", "204"];
-        private $defaultCompatibilityDate = "2026-06-01";
+        protected $compatibilityDate = "2026-11-30";
 
         private function hashRequest(string $url, string $method, ?array $payload, ?string $accessToken) {
 
@@ -97,16 +96,14 @@
 
         }
 
-        private function buildContext(string $method, ?array $payload, ?string $accessToken, ?string $compatibilityDate) {
-
-            $compatibilityDateHeader = $compatibilityDate ?? $this->defaultCompatibilityDate;
+        private function buildContext(string $method, ?array $payload, ?string $accessToken) {
 
             $context = [
                 "http" => [
                     "ignore_errors" => true,
                     "header" => [
                         "accept: application/json",
-                        "X-Compatibility-Date: " . $compatibilityDateHeader,
+                        "X-Compatibility-Date: " . $this->compatibilityDate,
                         "X-User-Agent: " . $this->userAgent
                     ],
                     "method" => $method
@@ -145,25 +142,60 @@
 
         }
 
-        private function checkForSuccess($responseCode, $customSuccessCodes) {
+        private function determineCacheExpiry(array $responseHeaders, string $cacheMethod, ?int $cacheTTL) {
 
-            $successCodes = array_unique(array_merge($this->defaultSuccessCodes, $customSuccessCodes));
+            // Prioritize the Cache-Control header if it exists
+            if (isset($responseHeaders["Cache-Control"])) {
 
-            return in_array($responseCode, $successCodes);
+                $rawCacheDirectives = explode(", ", $responseHeaders["Cache-Control"]);
+                $cacheDirectives = [];
+
+                foreach ($rawCacheDirectives as $eachDirective) {
+    
+                    $directiveParts = explode("=", $eachDirective, 2);
+                    $cacheDirectives[$directiveParts[0]] = $directiveParts[1] ?? null;
+
+                }
+
+                if (!empty(array_intersect(["no-store", "no-cache"], array_keys($cacheDirectives)))) {
+                    return 0;
+                }
+
+                if (isset($responseHeaders["Date"]) and isset($cacheDirectives["max-age"])) {
+                    return strtotime($responseHeaders["Date"]) + (int)$cacheDirectives["max-age"];
+                }
+
+            }
+
+            // Fallback to the Expires header if it exists
+            if (isset($responseHeaders["Expires"])) {
+                return strtotime($responseHeaders["Expires"]);
+            }
+
+            // Finally fallback to our spec-defined cache methods
+            switch ($cacheMethod) {
+                case "None":
+                    return 0;
+                case "Daily":
+                    return time() + ((86400 + 43200 - (time() % 86400)) % 86400);   // Next instance of 12:00 UTC
+                case "TTL":
+                    return time() + $cacheTTL;
+                default:
+                    return 0;
+            }
 
         }
 
         protected function makeRequest(
+            string $method,
             string $endpoint,
             string $url,
-            string $method = "GET",
-            ?array $payload = null,
-            ?string $accessToken = null,
-            ?string $compatibilityDate = null,
-            bool $expectResponse = true,
-            array $successCodes = [],
-            int $cacheTime = 0,
-            int $retries = 0
+            ?array $payload,
+            ?string $accessToken,
+            array $statusCodes,
+            string $cacheMethod,
+            ?int $cacheTTL,
+            int $retries,
         ) {
 
             $responseData = ["Success" => false, "Data" => [], "Status Code" => null, "Headers" => null];
@@ -187,7 +219,7 @@
                 for ($remainingRetries = $retries; $remainingRetries >= 0; $remainingRetries--) {
 
                     $requestContext = stream_context_create(
-                        $this->buildContext($method, $payload, $accessToken, $compatibilityDate)
+                        $this->buildContext($method, $payload, $accessToken)
                     );
 
                     $request = file_get_contents(
@@ -199,11 +231,11 @@
                     $responseData["Status Code"] = $responseHeaders["Status Code"];
                     $responseData["Headers"] = $responseHeaders["Headers"];
 
-                    if ($this->checkForSuccess($responseData["Status Code"], $successCodes)) {
+                    if (isset($statusCodes[$responseData["Status Code"]])) {
 
                         $responseData["Success"] = true;
 
-                        if ($expectResponse) {
+                        if ($statusCodes[$responseData["Status Code"]]["Expect Content"]) {
 
                             try {
                                 $responseData["Data"] = json_decode(
@@ -214,23 +246,18 @@
                             }
                             catch (\Exception $error) {}
 
-                            if (isset($responseData["Headers"]["Expires"])) {
+                            $cacheExpiry = $this->determineCacheExpiry($responseHeaders["Headers"], $cacheMethod, $cacheTTL);
 
-                                $expiry = strtotime($responseData["Headers"]["Expires"]);
+                            if ($cacheExpiry > 0) {
+
+                                $this->populateCache(
+                                    $endpoint,
+                                    $this->hashRequest($url, $method, $payload, $accessToken),
+                                    $responseData,
+                                    $cacheExpiry
+                                );
 
                             }
-                            else {
-
-                                $expiry = time() + $cacheTime;
-
-                            }
-
-                            $this->populateCache(
-                                $endpoint,
-                                $this->hashRequest($url, $method, $payload, $accessToken),
-                                $responseData,
-                                $expiry
-                            );
 
                         }
 
@@ -241,7 +268,7 @@
 
                         $responseData["Success"] = false;
 
-                        if ($expectResponse) {
+                        if ($statusCodes["default"]["Expect Content"]) {
 
                             try {
                                 $responseData["Data"] = json_decode(

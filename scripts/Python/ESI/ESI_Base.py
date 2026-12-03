@@ -7,8 +7,7 @@ import email
 
 class Base:
 
-    defaultSuccessCodes = [200, 204]
-    defaultCompatibilityDate = "2026-06-01"
+    compatibilityDate = "2026-11-30"
 
     def hashRequest(self, url, method, payload, accessToken):
     
@@ -93,19 +92,64 @@ class Base:
         
         self.databaseConnection.commit()
         databaseCursor.close()
+
+    def determineCacheExpiry(self, responseHeaders: dict, cacheMethod: str, cacheTTL: int | None):
+
+        # Prioritize the Cache-Control header if it exists
+        if "Cache-Control" in responseHeaders:
+
+            rawCacheDirectives = responseHeaders["Cache-Control"].split(", ")
+            cacheDirectives = {}
+
+            for eachDirective in rawCacheDirectives:
+
+                if "=" in eachDirective:
+
+                    directiveParts = eachDirective.split("=", 1)
+                    cacheDirectives[directiveParts[0]] = directiveParts[1]
+
+                else:
+
+                    cacheDirectives[eachDirective] = None
+
+            if not set(["no-store", "no-cache"]).isdisjoint(cacheDirectives.keys()):
+
+                return 0
+
+            if "Date" in responseHeaders and "max-age" in cacheDirectives:
+
+                parsedDate = email.utils.parsedate_to_datetime(responseHeaders["Date"])
+                referenceTimestamp = int(parsedDate.timestamp())
+                return referenceTimestamp + int(cacheDirectives["max-age"])
+
+        # Fallback to the Expires header if it exists
+        if "Expires" in responseHeaders:
+
+            parsedExpires = email.utils.parsedate_to_datetime(responseHeaders["Expires"])
+            return int(parsedExpires.timestamp())
+
+        # Finally fallback to our spec-defined cache methods
+        if cacheMethod == "None":
+            return 0
+        elif cacheMethod == "Daily":
+            return int(time.time()) + ((86400 + 43200 - (int(time.time()) % 86400)) % 86400)   # 12:00 UTC the next day
+        elif cacheMethod == "TTL":
+            return int(time.time()) + cacheTTL
+        else:
+            return 0
+
         
     def makeRequest(
         self, 
-        endpoint, 
-        url, 
-        method = "GET", 
-        payload = None, 
-        accessToken = None, 
-        compatibilityDate = None,
-        expectResponse = True, 
-        successCodes = [], 
-        cacheTime = 0, 
-        retries = 0
+        method: str, 
+        endpoint: str, 
+        url: str, 
+        payload: dict | list | None, 
+        accessToken: str | None, 
+        statusCodes: dict, 
+        cacheMethod: str,
+        cacheTTL: int | None, 
+        retries: int = 0
     ):
     
         responseData = {"Success": False, "Data": [], "Status Code": None, "Headers": None}
@@ -131,7 +175,7 @@ class Base:
                 
                 headers = {
                     "accept": "application/json",
-                    "X-Compatibility-Date": (compatibilityDate if compatibilityDate is not None else self.defaultCompatibilityDate),
+                    "X-Compatibility-Date": self.compatibilityDate,
                     "X-User-Agent": self.userAgent
                 }
                 
@@ -157,32 +201,27 @@ class Base:
                 responseData["Status Code"] = request.status_code
                 responseData["Headers"] = dict(request.headers)
                 
-                if request.status_code in (self.defaultSuccessCodes + successCodes):
+                if request.status_code in statusCodes:
                 
                     responseData["Success"] = True
                     
-                    if expectResponse:
+                    if statusCodes[request.status_code]["Expect Content"]:
                     
                         try:
                             responseData["Data"] = json.loads(request.text)
                         except:
                             pass
-                        
-                        if "Expires" in request.headers:
-                        
-                            expiryDatetime = email.utils.parsedate_to_datetime(request.headers["Expires"])
-                            expiry = int(expiryDatetime.timestamp())
-                        
-                        else:
-                        
-                            expiry = int(time.time()) + cacheTime
-                        
-                        self.populateCache(
-                            endpoint, 
-                            self.hashRequest(url, method, payload, accessToken), 
-                            responseData, 
-                            expiry
-                        )
+
+                        cacheExpiry = self.determineCacheExpiry(responseData["Headers"], cacheMethod, cacheTTL)
+
+                        if cacheExpiry > 0:
+
+                            self.populateCache(
+                                endpoint, 
+                                self.hashRequest(url, method, payload, accessToken), 
+                                responseData, 
+                                cacheExpiry
+                            )
                         
                     return responseData
                     
@@ -190,7 +229,7 @@ class Base:
                 
                     responseData["Success"] = False
                     
-                    if expectResponse:
+                    if statusCodes["default"]["Expect Content"]:
                     
                         try:
                         

@@ -1,19 +1,37 @@
-import ESI
 from datetime import datetime, UTC
 
+import ESI
+import SDE
+
 class NotificationUtilities(object):
+
+    # No I am not going to add a Pip dependency or dedicated algorithm just to generate planet numbers in FC's preferred format
+    romanNumerals = [
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", 
+        "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", 
+        "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", 
+        "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV", "XXXVI", "XXXVII", "XXXVIII", "XXXIX", "XL", 
+        "XLI", "XLII", "XLIII", "XLIV", "XLV", "XLVI", "XLVII", "XLVIII", "XLIX", "L", 
+        "LI", "LII", "LIII", "LIV", "LV", "LVI", "LVII", "LVIII", "LIX", "LX", 
+        "LXI", "LXII", "LXIII", "LXIV", "LXV", "LXVI", "LXVII", "LXVIII", "LXIX", "LXX", 
+        "LXXI", "LXXII", "LXXIII", "LXXIV", "LXXV", "LXXVI", "LXXVII", "LXXVIII", "LXXIX", "LXXX", 
+        "LXXXI", "LXXXII", "LXXXIII", "LXXXIV", "LXXXV", "LXXXVI", "LXXXVII", "LXXXVIII", "LXXXIX", "XC", 
+        "XCI", "XCII", "XCIII", "XCIV", "XCV", "XCVI", "XCVII", "XCVIII", "XCIX", "C"
+    ]
+    language = "en"
 
     def __init__(self, database_connection, version_variables, access_token):
 
         self.ESIHandler = ESI.Handler(database_connection, version_variables, access_token)
+        self.SDEHandler = SDE.Handler(database_connection, version_variables)
 
     def getTypeName(self, typeID):
 
-        typeCall = self.ESIHandler.call("/universe/types/{type_id}/", type_id=int(typeID), retries=1)
+        typeCall = self.SDEHandler.call(table="types", record=int(typeID), retries=1)
 
         if typeCall["Success"]:
 
-            return typeCall["Data"]["name"]
+            return typeCall["Data"]["name"][self.language]
 
         else:
 
@@ -21,11 +39,11 @@ class NotificationUtilities(object):
 
     def getSystemName(self, systemID):
 
-        systemCall = self.ESIHandler.call("/universe/systems/{system_id}/", system_id=int(systemID), retries=1)
+        systemCall = self.SDEHandler.call(table="mapSolarSystems", record=int(systemID), retries=1)
 
         if systemCall["Success"]:
 
-            return systemCall["Data"]["name"]
+            return systemCall["Data"]["name"][self.language]
 
         else:
 
@@ -33,35 +51,40 @@ class NotificationUtilities(object):
 
     def getConstellationLink(self, constellationID):
 
-        constellationCall = self.ESIHandler.call("/universe/constellations/{constellation_id}/", constellation_id=int(constellationID), retries=1)
+        locationData = {
+            "Constellation": None,
+            "Region": None
+        }
+
+        constellationCall = self.SDEHandler.call(table="mapConstellations", record=int(constellationID), retries=1)
 
         if constellationCall["Success"]:
 
-            if "region_id" in constellationCall["Data"]:
+            locationData["Constellation"] = constellationCall["Data"]["name"][self.language]
 
-                regionCall = self.ESIHandler.call("/universe/regions/{region_id}/", region_id=int(constellationCall["Data"]["region_id"]), retries=1)
+            regionCall = self.SDEHandler.call(table="mapRegions", record=int(constellationCall["Data"]["regionID"]), retries=1)
 
-                if regionCall["Success"]:
+            if regionCall["Success"]:
 
-                    return self.makeLink(
-                        link="https://evemaps.dotlan.net/map/{region}/{constellation}".format(
-                            region=regionCall["Data"]["name"].replace(" ", "_"),
-                            constellation=constellationCall["Data"]["name"].replace(" ", "_")
-                        ),
-                        text=constellationCall["Data"]["name"]
-                    )
+                locationData["Region"] = regionCall["Data"]["name"][self.language]
 
-                else:
+        if locationData["Constellation"] is not None and locationData["Region"] is not None:
 
-                    return constellationCall["Data"]["name"]
+            return self.makeLink(
+                link="https://evemaps.dotlan.net/map/{region}/{constellation}".format(
+                    region=locationData["Region"].replace(" ", "_"),
+                    constellation=locationData["Constellation"].replace(" ", "_")
+                ),
+                text=locationData["Constellation"]
+            )
 
-            else:
-
-                return constellationCall["Data"]["name"]
+        elif locationData["Constellation"] is None:
+            
+            return "Unknown Constellation {id}".format(id=constellationID)
 
         else:
 
-            return "Unknown Constellation {id}".format(id=constellationID)
+            return locationData["Constellation"]
 
     def getCharacterAffiliation(self, characterID):
 
@@ -75,7 +98,7 @@ class NotificationUtilities(object):
             "Alliance": None
         }
 
-        affiliationCall = self.ESIHandler.call("/characters/affiliation/", characters=[characterID], retries=1)
+        affiliationCall = self.ESIHandler.call(method="POST", endpoint="/characters/affiliation", body=[characterID], retries=1)
 
         if affiliationCall["Success"]:
 
@@ -93,7 +116,7 @@ class NotificationUtilities(object):
                 characterData["Alliance ID"] = int(affiliationData["alliance_id"])
                 namesToCheck.append(int(affiliationData["alliance_id"]))
 
-            namesCall = self.ESIHandler.call("/universe/names/", ids=namesToCheck, retries=1)
+            namesCall = self.ESIHandler.call(method="POST", endpoint="/universe/names", body=namesToCheck, retries=1)
 
             if namesCall["Success"]:
 
@@ -120,7 +143,7 @@ class NotificationUtilities(object):
             "Alliance": None
         }
 
-        corporationsCall = self.ESIHandler.call("/corporations/{corporation_id}/", corporation_id=corporationID, retries=1)
+        corporationsCall = self.ESIHandler.call(method="GET", endpoint="/corporations/{corporation_id}", corporation_id=corporationID, retries=1)
 
         if corporationsCall["Success"]:
 
@@ -130,7 +153,7 @@ class NotificationUtilities(object):
 
                 corporationData["Alliance ID"] = int(corporationsCall["Data"]["alliance_id"])
 
-                alliancesCall = self.ESIHandler.call("/alliances/{alliance_id}/", alliance_id=int(corporationsCall["Data"]["alliance_id"]), retries=1)
+                alliancesCall = self.ESIHandler.call(method="GET", endpoint="/alliances/{alliance_id}", alliance_id=int(corporationsCall["Data"]["alliance_id"]), retries=1)
 
                 if alliancesCall["Success"]:
 
@@ -154,44 +177,30 @@ class NotificationUtilities(object):
             "Moon": None
         }
 
-        systemCall = self.ESIHandler.call("/universe/systems/{system_id}/", system_id=int(systemID), retries=1)
+        systemCall = self.SDEHandler.call(table="mapSolarSystems", record=int(systemID), retries=1)
 
         if systemCall["Success"]:
 
-            locationData["System"] = systemCall["Data"]["name"]
+            locationData["System"] = systemCall["Data"]["name"][self.language]
 
-            if "constellation_id" in systemCall["Data"]:
+            constellationCall = self.SDEHandler.call(table="mapConstellations", record=int(systemCall["Data"]["constellationID"]), retries=1)
 
-                constellationCall = self.ESIHandler.call("/universe/constellations/{constellation_id}/", constellation_id=int(systemCall["Data"]["constellation_id"]), retries=1)
+            if constellationCall["Success"]:
 
-                if constellationCall["Success"]:
-
-                    locationData["Constellation"] = constellationCall["Data"]["name"]
-
-                    if "region_id" in constellationCall["Data"]:
-
-                        regionCall = self.ESIHandler.call("/universe/regions/{region_id}/", region_id=int(constellationCall["Data"]["region_id"]), retries=1)
-
-                        if regionCall["Success"]:
-
-                            locationData["Region"] = regionCall["Data"]["name"]
-
-                        else:
-
-                            locationData["Region"] = "Unknown Region {id}".format(id=constellationCall["Data"]["region_id"])
-
-                    else:
-
-                        locationData["Region"] = "Unknown Region"
-
-                else:
-
-                    locationData["Constellation"] = "Unknown Constellation {id}".format(id=systemCall["Data"]["constellation_id"])
-                    locationData["Region"] = "Unknown Region"
+                locationData["Constellation"] = constellationCall["Data"]["name"][self.language]
 
             else:
 
                 locationData["Constellation"] = "Unknown Constellation"
+
+            regionCall = self.SDEHandler.call(table="mapRegions", record=int(systemCall["Data"]["regionID"]), retries=1)
+
+            if regionCall["Success"]:
+
+                locationData["Region"] = regionCall["Data"]["name"][self.language]
+
+            else:
+                
                 locationData["Region"] = "Unknown Region"
 
         else:
@@ -202,13 +211,21 @@ class NotificationUtilities(object):
 
         if moonID is not None:
 
-            moonCall = self.ESIHandler.call("/universe/moons/{moon_id}/", moon_id=int(moonID), retries=1)
+            moonCall = self.SDEHandler.call(table="mapMoons", record=int(moonID), retries=1)
 
             if moonCall["Success"]:
 
-                locationData["Moon"] = moonCall["Data"]["name"]
+                locationData["Moon"] = (
+                    moonCall["Data"]["uniqueName"][self.language] 
+                    if "uniqueName" in moonCall["Data"] 
+                    else locationData["System"] + " " + self.romanNumerals[int(moonCall["Data"]["celestialIndex"]) - 1] + " - Moon " + str(moonCall["Data"]["orbitIndex"])
+                )
+                moonSlug = self.romanNumerals[int(moonCall["Data"]["celestialIndex"]) - 1] + "-Moon-" + str(moonCall["Data"]["orbitIndex"])
 
-            moonSlug = locationData["Moon"].replace(locationData["System"] + " ", "").replace("Moon ", "Moon-").replace(" ", "")
+            else:
+                
+                locationData["Moon"] = locationData["System"] + " Unknown Planet Moon Unknown"
+                moonSlug = "N-Moon-0"
 
             return "{Moon} [{Region}]".format(
                 Moon=self.makeLink(
@@ -229,13 +246,21 @@ class NotificationUtilities(object):
 
         elif planetID is not None:
 
-            planetCall = self.ESIHandler.call("/universe/planets/{planet_id}/", planet_id=int(planetID), retries=1)
+            planetCall = self.SDEHandler.call(table="mapPlanets", record=int(planetID), retries=1)
 
             if planetCall["Success"]:
 
-                locationData["Planet"] = planetCall["Data"]["name"]
+                locationData["Planet"] = (
+                    planetCall["Data"]["uniqueName"][self.language] 
+                    if "uniqueName" in planetCall["Data"] 
+                    else locationData["System"] + " " + self.romanNumerals[int(planetCall["Data"]["celestialIndex"]) - 1]
+                )
+                planetSlug = self.romanNumerals[int(planetCall["Data"]["celestialIndex"]) - 1]
 
-            planetSlug = locationData["Planet"].replace(locationData["System"] + " ", "")
+            else:
+
+                locationData["Planet"] = locationData["System"] + " Unknown Planet"
+                planetSlug = "N"
 
             return "{Planet} [{Region}]".format(
                 Planet=self.makeLink(
@@ -272,17 +297,17 @@ class NotificationUtilities(object):
                 )
             )
 
-    def getADM(self, systemID, structureTypeID):
+    def getADM(self, systemID):
 
-        sovCall = self.ESIHandler.call("/sovereignty/structures/", retries=1)
+        sovCall = self.ESIHandler.call(method="GET", endpoint="/sovereignty/systems", retries=1)
 
         if sovCall["Success"]:
 
-            for eachStructure in sovCall["Data"]:
+            for eachStructure in sovCall["Data"]["solar_systems"]:
 
-                if int(systemID) == int(eachStructure["solar_system_id"]) and int(structureTypeID) == int(eachStructure["structure_type_id"]) and "vulnerability_occupancy_level" in eachStructure:
+                if int(systemID) == int(eachStructure["solar_system_id"]) and "alliance" in eachStructure["claim"]:
 
-                    return eachStructure["vulnerability_occupancy_level"]
+                    return eachStructure["claim"]["alliance"]["development"]["activity_defense_multiplier"]
 
         return 0
 
@@ -291,21 +316,21 @@ class NotificationUtilities(object):
         #Sovereignty Structures
         if int(structureTypeID) in [32458, 32226]:
 
-            systemCall = self.ESIHandler.call("/universe/systems/{system_id}/", system_id=int(systemID), retries=1)
+            systemCall = self.SDEHandler.call(table="mapSolarSystems", record=int(systemID), retries=1)
 
             if systemCall["Success"]:
 
-                systemName = systemCall["Data"]["name"]
+                systemName = systemCall["Data"]["name"][self.language]
 
             else:
 
                 systemName = "Unknown System {id}".format(id=systemID)
 
-            typeCall = self.ESIHandler.call("/universe/types/{type_id}/", type_id=int(structureTypeID), retries=1)
+            typeCall = self.SDEHandler.call(table="types", record=int(structureTypeID), retries=1)
 
             if typeCall["Success"]:
 
-                typeName = typeCall["Data"]["name"]
+                typeName = typeCall["Data"]["name"][self.language]
 
             else:
 
@@ -326,17 +351,17 @@ class NotificationUtilities(object):
         #Upwell Structures
         else:
 
-            typeCall = self.ESIHandler.call("/universe/types/{type_id}/", type_id=int(structureTypeID), retries=1)
+            typeCall = self.SDEHandler.call(table="types", record=int(structureTypeID), retries=1)
 
             if typeCall["Success"]:
 
-                typeName = typeCall["Data"]["name"]
+                typeName = typeCall["Data"]["name"][self.language]
 
             else:
 
                 typeName = "Unknown Type {id}".format(id=structureTypeID)
 
-            structureCall = self.ESIHandler.call("/universe/structures/{structure_id}/", structure_id=int(structureID), retries=1)
+            structureCall = self.ESIHandler.call(method="GET", endpoint="/universe/structures/{structure_id}", structure_id=int(structureID), retries=1)
 
             if structureCall["Success"]:
 

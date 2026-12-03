@@ -134,7 +134,7 @@
             
             $idsToConvert = [];
             
-            $affiliationsCall = $this->esiHandler->call(endpoint: "/characters/affiliation/", characters: [$characterID], retries: 5);
+            $affiliationsCall = $this->esiHandler->call(method: "POST", endpoint: "/characters/affiliation", body: [$characterID], retries: 5);
             
             if ($affiliationsCall["Success"]) {
                 
@@ -169,7 +169,7 @@
                 
             }
             
-            $namesCall = $this->esiHandler->call(endpoint: "/universe/names/", ids: $idsToConvert, retries: 5);
+            $namesCall = $this->esiHandler->call(method: "POST", endpoint: "/universe/names", body: $idsToConvert, retries: 5);
             
             if ($namesCall["Success"]) {
                 

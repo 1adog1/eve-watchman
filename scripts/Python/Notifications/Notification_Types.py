@@ -7,21 +7,22 @@ class TypeFormatter(object):
 
         self.outputData["Title"] = "The {system} {structure} is Being Captured!".format(system=systemName, structure=structureType)
         self.outputData["Fields"]["Location"] = self.getLocationLink(notificationData["solarSystemID"])
-        self.outputData["Fields"]["ADM"] = self.getADM(notificationData["solarSystemID"], notificationData["structureTypeID"])
+        self.outputData["Fields"]["ADM"] = self.getADM(notificationData["solarSystemID"])
 
     def SovCommandNodeEventStarted(self, notificationData):
 
         systemName = self.getSystemName(notificationData["solarSystemID"])
-        structureType = {1: "Territorial Claim Unit", 2: "Infrastructure Hub"}[int(notificationData["campaignEventType"])]
+        structureType = {1: "Territorial Claim Unit", 2: "Sovereignty Hub"}[int(notificationData["campaignEventType"])]
 
         self.outputData["Title"] = "Command Nodes Have Decloaked For The {system} {structure}!".format(system=systemName, structure=structureType)
         self.outputData["Fields"]["Location"] = self.getLocationLink(notificationData["solarSystemID"])
         self.outputData["Fields"]["Constellation"] = self.getConstellationLink(notificationData["constellationID"])
+        self.outputData["Fields"]["ADM"] = self.getADM(notificationData["solarSystemID"])
 
     def SovStructureReinforced(self, notificationData):
 
         systemName = self.getSystemName(notificationData["solarSystemID"])
-        structureType = {1: "Territorial Claim Unit", 2: "Infrastructure Hub"}[int(notificationData["campaignEventType"])]
+        structureType = {1: "Territorial Claim Unit", 2: "Sovereignty Hub"}[int(notificationData["campaignEventType"])]
 
         self.outputData["Title"] = "The {system} {structure} Has Been Reinforced!".format(system=systemName, structure=structureType)
         self.outputData["Fields"]["Location"] = self.getLocationLink(notificationData["solarSystemID"])

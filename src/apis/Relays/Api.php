@@ -277,7 +277,7 @@ use Ridley\Core\Exceptions\UserInputException;
                     );
 
                 }
-                $corporationCall = $this->esiHandler->call(endpoint: "/corporations/{corporation_id}/", corporation_id: (int)$relayAffiliation["corporation"]["ID"], retries: 1);
+                $corporationCall = $this->esiHandler->call(method: "GET", endpoint: "/corporations/{corporation_id}", corporation_id: (int)$relayAffiliation["corporation"]["ID"], retries: 1);
 
                 if ($corporationCall["Success"]) {
 
@@ -296,7 +296,7 @@ use Ridley\Core\Exceptions\UserInputException;
                             $namesToCheck[] = $relayAffiliation["alliance"]["ID"];
                         }
 
-                        $namesCall = $this->esiHandler->call(endpoint: "/universe/names/", ids: $namesToCheck, retries: 1);
+                        $namesCall = $this->esiHandler->call(method: "POST", endpoint: "/universe/names", body: $namesToCheck, retries: 1);
 
                         if ($namesCall["Success"]) {
 
